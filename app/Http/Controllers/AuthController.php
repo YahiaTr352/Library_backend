@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\PendingRegistration;
 use App\Models\User;
 use App\Services\TextBee;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -18,8 +18,6 @@ class AuthController extends Controller
     private const PHONE_RULES = ['required', 'string', 'regex:/\A\+[1-9][0-9]{7,14}\z/'];
 
     private const OTP_TTL_SECONDS = 300;
-
-    private const RESEND_SECONDS = 60;
 
     private const MAX_OTP_ATTEMPTS = 5;
 
@@ -41,54 +39,41 @@ class AuthController extends Controller
             'password' => [...$this->passwordRules(), 'min:8', 'confirmed'],
         ]);
 
+        $code = $this->generateOtp($data['phone']);
+        $this->savePendingRegistration($data, $code);
+
+        return $this->sendOtp($textBee, $data['phone'], $code);
+    }
+
+    public function resendOtp(Request $request, TextBee $textBee): JsonResponse
+    {
+        $data = $request->validate(['phone' => self::PHONE_RULES]);
         $phone = $data['phone'];
-        $code = sprintf('%06d', random_int(0, 999999));
-        $now = now()->toImmutable();
-        $registration = [
-            ...Arr::only($data, ['father_name', 'surname', 'residence', 'birth_date']),
-            'name' => $data['full_name'],
-            'password' => Hash::make($data['password']),
-            'otp_hash' => $this->otpHash($phone, $code),
-            'attempts' => 0,
-            'expires_at' => $now->addSeconds(self::OTP_TTL_SECONDS),
-            'resend_after' => $now->addSeconds(self::RESEND_SECONDS),
-        ];
+        $pending = PendingRegistration::query()->find($phone);
 
-        DB::transaction(function () use ($phone, $registration, $now): void {
-            $pending = PendingRegistration::query()->createOrFirst(['phone' => $phone], $registration);
-
-            if (User::query()->where('phone', $phone)->exists()) {
-                throw ValidationException::withMessages(['phone' => 'This phone number is already registered.']);
-            }
-
-            if (! $pending->wasRecentlyCreated) {
-                $updated = PendingRegistration::query()
-                    ->whereKey($phone)
-                    ->where('resend_after', '<=', $now)
-                    ->update($registration);
-
-                abort_if($updated === 0, 429, 'Wait before requesting a new code.', [
-                    'Retry-After' => (string) self::RESEND_SECONDS,
-                ]);
-            }
-        }, attempts: 3);
-
-        if (! $textBee->sendVerificationCode($phone, $code)) {
-            return response()->json(['message' => 'SMS delivery is unavailable. Try registration again in one minute.'], 503);
+        if ($pending === null) {
+            return response()->json(['message' => 'No pending registration found for this phone number.'], 404);
         }
 
-        return response()->json([
-            'message' => 'Verification SMS queued.',
-            'expires_in' => self::OTP_TTL_SECONDS,
-            'resend_after' => self::RESEND_SECONDS,
-        ], 202);
+        $now = now()->toImmutable();
+        $code = $this->generateOtp($phone, $pending->otp_hash);
+        $updated = PendingRegistration::query()
+            ->whereKey($phone)
+            ->where('otp_hash', $pending->otp_hash)
+            ->update($this->otpAttributes($phone, $code, $now));
+
+        if ($updated === 0) {
+            return response()->json(['message' => 'The pending registration changed. Try again.'], 400);
+        }
+
+        return $this->sendOtp($textBee, $phone, $code);
     }
 
     public function verifyOtp(Request $request): JsonResponse
     {
         $data = $request->validate([
             'phone' => self::PHONE_RULES,
-            'otp' => ['required', 'string', 'regex:/\A[0-9]{6}\z/'],
+            'otp' => ['required', 'string', 'regex:/\A[0-9]{4}\z/'],
         ]);
 
         $verified = DB::transaction(function () use ($data): bool {
@@ -119,7 +104,7 @@ class AuthController extends Controller
             $pending->delete();
 
             return true;
-        }, attempts: 3);
+        });
 
         if (! $verified) {
             throw ValidationException::withMessages(['otp' => 'The verification code is invalid or expired.']);
@@ -138,7 +123,7 @@ class AuthController extends Controller
         $user = User::query()->where('phone', $data['phone'])->whereNotNull('phone_verified_at')->first();
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
-            return response()->json(['message' => 'Invalid phone number or password.'], 401);
+            return response()->json(['message' => 'Invalid phone number or password.'], 400);
         }
 
         $expiresAt = now()->addDays(30);
@@ -148,6 +133,65 @@ class AuthController extends Controller
             'token' => $user->createToken('mobile', ['*'], $expiresAt)->plainTextToken,
             'expires_at' => $expiresAt->toIso8601String(),
         ])->header('Cache-Control', 'no-store');
+    }
+
+    private function savePendingRegistration(array $data, string $code): void
+    {
+        $phone = $data['phone'];
+        $now = now()->toImmutable();
+        $registration = [
+            'name' => $data['full_name'],
+            'father_name' => $data['father_name'],
+            'surname' => $data['surname'],
+            'residence' => $data['residence'],
+            'birth_date' => $data['birth_date'],
+            'password' => Hash::make($data['password']),
+            ...$this->otpAttributes($phone, $code, $now),
+        ];
+
+        DB::transaction(function () use ($phone, $registration): void {
+            $pending = PendingRegistration::query()->createOrFirst(['phone' => $phone], $registration);
+
+            if (User::query()->where('phone', $phone)->exists()) {
+                throw ValidationException::withMessages(['phone' => 'This phone number is already registered.']);
+            }
+
+            if (! $pending->wasRecentlyCreated) {
+                $pending->update($registration);
+            }
+        }, attempts: 3);
+    }
+
+    private function generateOtp(string $phone, ?string $previousHash = null): string
+    {
+        do {
+            $code = sprintf('%04d', random_int(0, 9999));
+        } while ($previousHash !== null && $this->otpHash($phone, $code) === $previousHash);
+
+        return $code;
+    }
+
+    private function otpAttributes(string $phone, string $code, CarbonImmutable $now): array
+    {
+        return [
+            'otp_hash' => $this->otpHash($phone, $code),
+            'attempts' => 0,
+            'expires_at' => $now->addSeconds(self::OTP_TTL_SECONDS),
+            'resend_after' => $now,
+        ];
+    }
+
+    private function sendOtp(TextBee $textBee, string $phone, string $code): JsonResponse
+    {
+        if (! $textBee->sendVerificationCode($phone, $code)) {
+            return response()->json(['message' => 'SMS delivery is unavailable. Try again.'], 503);
+        }
+
+        return response()->json([
+            'message' => 'Verification SMS queued.',
+            'expires_in' => self::OTP_TTL_SECONDS,
+            'resend_after' => 0,
+        ], 200);
     }
 
     private function otpHash(string $phone, string $code): string

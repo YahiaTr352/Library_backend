@@ -1,0 +1,759 @@
+{
+  "info": {
+    "name": "Library Backend API",
+    "description": "طلبات مكتبتنا الخمسة مع أمثلة محفوظة لكل حالة. افتح أمثلة كل طلب لمراجعة الـRequest والـResponse وحالة HTTP.\n\n## قبل التجربة\n\n- شغّل MySQL وخادم Laravel. المتغيّر `baseUrl` مضبوط على `http://127.0.0.1:8010` كما في التجربة المحلية. عدّله إذا اشتغل المشروع على منفذ آخر.\n\n- في **Variables** عيّن `phone` لرقم تستطيع استقبال الرسائل عليه بالصيغة الدولية مثل `+963…`. استعمل نفس الرقم وكلمة المرور في التسجيل والتحقق والدخول.\n\n- لإرسال SMS فعليًا يجب ضبط TextBee على خادم Laravel وتشغيل هاتف الإرسال. شغّل الطلبات يدويًا لأن خطوة التحقق تحتاج الرمز الذي يصلك عبر SMS.\n\n## الترتيب\n\nGet Governorates → Register → Verify OTP → Login. استخدم Resend OTP عند الحاجة، ثم عيّن `otp` إلى آخر رمز وصلك.\n\nأمثلة الردود تم توليدها من Laravel على قاعدة اختبار وبمحاكاة TextBee. بيانات الدخول والرموز داخل الأمثلة تجريبية. أخطاء واجهات المصادقة تحتوي على حقل `message`.",
+    "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8010",
+      "type": "string",
+      "description": "عنوان Laravel دون شرطة مائلة في النهاية. مثال http://127.0.0.1:8000 إذا كان المشروع يعمل على المنفذ 8000."
+    },
+    {
+      "key": "phone",
+      "value": "",
+      "type": "string",
+      "description": "رقمك بصيغة دولية وبعلامة + ومن دون مسافات. استخدم الرقم نفسه في الطلبات الأربعة."
+    },
+    {
+      "key": "otp",
+      "value": "",
+      "type": "string",
+      "description": "رمز SMS المكوّن من 4 أرقام. اترك الصفر الأول إذا بدأ به الرمز."
+    },
+    {
+      "key": "password",
+      "value": "Example-password-45",
+      "type": "string",
+      "description": "كلمة مرور الحساب التجريبي. إذا غيّرتها استخدم نفس القيمة في التسجيل والدخول."
+    },
+    {
+      "key": "residence",
+      "value": "دمشق",
+      "type": "string",
+      "description": "اسم المحافظة المختارة من نتيجة Get Governorates."
+    }
+  ],
+  "item": [
+    {
+      "name": "Get Governorates",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/governorates",
+        "description": "يُستدعى عند فتح صفحة التسجيل. يرجع `200` مع 14 محافظة سورية بالعربي داخل `data`. استخدم الاسم المختار في `residence`."
+      },
+      "response": [
+        {
+          "name": "200 - قائمة المحافظات",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/governorates"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"data\": [\n    \"دمشق\",\n    \"ريف دمشق\",\n    \"حلب\",\n    \"إدلب\",\n    \"حمص\",\n    \"حماة\",\n    \"اللاذقية\",\n    \"طرطوس\",\n    \"الرقة\",\n    \"دير الزور\",\n    \"الحسكة\",\n    \"درعا\",\n    \"السويداء\",\n    \"القنيطرة\"\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Register",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"full_name\": \"Example User\",\n  \"father_name\": \"Example Father\",\n  \"surname\": \"Example Family\",\n  \"residence\": \"{{residence}}\",\n  \"phone\": \"{{phone}}\",\n  \"birth_date\": \"1999-04-01\",\n  \"password\": \"{{password}}\",\n  \"password_confirmation\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "الحقول الثمانية إلزامية. أرسل تاريخ الميلاد بصيغة `YYYY-MM-DD` أو `YYYY/MM/DD` وتأكد أنه ليس تاريخًا مستقبليًا. الحد الأدنى لكلمة المرور 8 أحرف والحد الأقصى 72 بايت، و`password_confirmation` يجب أن يطابقها.\n\n`200` يعني أن TextBee قبل طلب SMS. التسجيل يبقى معلّقًا إلى حين التحقق، والرمز صالح 300 ثانية وله 5 محاولات. `400` للمدخلات غير الصالحة أو الرقم المسجّل، و`503` لتعذّر إرسال SMS. عند `503` يمكن إعادة المحاولة مباشرةً."
+      },
+      "response": [
+        {
+          "name": "200 - طلب الإرسال مقبول",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Example User\",\n  \"father_name\": \"Example Father\",\n  \"surname\": \"Example Family\",\n  \"residence\": \"دمشق\",\n  \"phone\": \"+12025550123\",\n  \"birth_date\": \"1999-04-01\",\n  \"password\": \"Example-password-45\",\n  \"password_confirmation\": \"Example-password-45\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"Verification SMS queued.\",\n  \"expires_in\": 300,\n  \"resend_after\": 0\n}"
+        },
+        {
+          "name": "400 - صيغة الهاتف غير صحيحة",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Example User\",\n  \"father_name\": \"Example Father\",\n  \"surname\": \"Example Family\",\n  \"residence\": \"دمشق\",\n  \"phone\": \"1234\",\n  \"birth_date\": \"1999-04-01\",\n  \"password\": \"Example-password-45\",\n  \"password_confirmation\": \"Example-password-45\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"The phone field format is invalid.\"\n}"
+        },
+        {
+          "name": "400 - رقم مسجّل سابقًا",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Example User\",\n  \"father_name\": \"Example Father\",\n  \"surname\": \"Example Family\",\n  \"residence\": \"دمشق\",\n  \"phone\": \"+12025550123\",\n  \"birth_date\": \"1999-04-01\",\n  \"password\": \"Example-password-45\",\n  \"password_confirmation\": \"Example-password-45\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"This phone number is already registered.\"\n}"
+        },
+        {
+          "name": "503 - إرسال SMS غير متاح",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Example User\",\n  \"father_name\": \"Example Father\",\n  \"surname\": \"Example Family\",\n  \"residence\": \"دمشق\",\n  \"phone\": \"+12025550124\",\n  \"birth_date\": \"1999-04-01\",\n  \"password\": \"Example-password-45\",\n  \"password_confirmation\": \"Example-password-45\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Service Unavailable",
+          "code": 503,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"SMS delivery is unavailable. Try again.\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Verify OTP",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/verify-otp",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"otp\": \"{{otp}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "أرسل نفس رقم التسجيل والرمز الذي وصلك كنص من 4 أرقام. عند `200` يُنشأ الحساب ويمكن الانتقال إلى Login. عند `400` اعرض `message`، وافحص تنسيق الرمز أو صلاحيته أو عدد المحاولات."
+      },
+      "response": [
+        {
+          "name": "200 - تم تفعيل الحساب",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/verify-otp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+12025550123\",\n  \"otp\": \"0123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"Phone number verified.\"\n}"
+        },
+        {
+          "name": "400 - صيغة الرمز غير صحيحة",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/verify-otp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+12025550123\",\n  \"otp\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"The otp field format is invalid.\"\n}"
+        },
+        {
+          "name": "400 - رمز غير صحيح أو منتهي",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/verify-otp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+12025550123\",\n  \"otp\": \"0123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"The verification code is invalid or expired.\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Resend OTP",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/resend-otp",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"{{phone}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "أرسل رقم التسجيل فقط. إصدار الرمز الجديد يُبطل السابق ويعيد صلاحية الرمز إلى 5 دقائق وعدد المحاولات إلى الصفر. `200` يعني قبول طلب SMS، و`404` يعني عدم وجود تسجيل معلّق، و`400` يعني أن الرقم غير صالح أو أن التسجيل المعلّق تغيّر أثناء الطلب، و`503` يعني أن الإرسال متعذّر."
+      },
+      "response": [
+        {
+          "name": "200 - طلب إعادة الإرسال مقبول",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/resend-otp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+12025550123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"Verification SMS queued.\",\n  \"expires_in\": 300,\n  \"resend_after\": 0\n}"
+        },
+        {
+          "name": "404 - لا يوجد تسجيل معلّق",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/resend-otp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+12025550124\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"No pending registration found for this phone number.\"\n}"
+        },
+        {
+          "name": "400 - صيغة الهاتف غير صحيحة",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/resend-otp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"The phone field format is invalid.\"\n}"
+        },
+        {
+          "name": "400 - تغيّر التسجيل المعلّق أثناء الطلب",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/resend-otp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+12025550123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"The pending registration changed. Try again.\"\n}"
+        },
+        {
+          "name": "503 - إرسال SMS غير متاح",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/resend-otp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+12025550123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Service Unavailable",
+          "code": 503,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"SMS delivery is unavailable. Try again.\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"password\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "أرسل رقم الموبايل وكلمة المرور لحساب مفعّل. `200` يرجع رمز Laravel Sanctum صالحًا لمدة 30 يومًا. استخدم قيمة `token` مع `Authorization: Bearer <token>` للطلبات المحمية. `400` للمدخلات غير الصالحة أو بيانات الدخول غير الصحيحة أو الحساب الذي ينتظر التحقق."
+      },
+      "response": [
+        {
+          "name": "200 - تم تسجيل الدخول",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+12025550123\",\n  \"password\": \"Example-password-45\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-store, private"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"token_type\": \"Bearer\",\n  \"token\": \"1|example-token\",\n  \"expires_at\": \"2027-01-01T17:50:27+00:00\"\n}"
+        },
+        {
+          "name": "400 - بيانات غير صحيحة أو حساب غير مفعّل",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+12025550123\",\n  \"password\": \"Wrong-password-45\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"Invalid phone number or password.\"\n}"
+        },
+        {
+          "name": "400 - كلمة المرور مطلوبة",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+12025550123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"The password field is required.\"\n}"
+        }
+      ]
+    }
+  ]
+}
